@@ -4,7 +4,9 @@ A Chrome extension for GitHub pull request reviews. Its layout and file anchors 
 
 - **Top 5 by change relevance:** a floating panel on each PR lists the 5 people most related to the change. Click a person to highlight their files, dim the rest, and jump to the first one.
 - **Per-file relevance:** each file header in "Files changed" shows the top 3 people for that file, plus the share left to everyone else.
-- **File anchors:** the panel lists every file. Click one to jump to it; the item for the file you are reading stays highlighted as you scroll.
+- **File anchors:** the panel lists every file, with the shortest path suffix that tells same-named files apart. Click one to jump to it; it lands just below GitHub's sticky bars, and the item for the file you are reading stays highlighted as you scroll.
+- **Viewed sync:** each file in the panel has a checkbox tied to GitHub's "Viewed" checkbox, in both directions. The file list and each Top 5 person show GitHub-style "x/y viewed" progress, so you can see whether you have gone through everyone's files. With a token, the state of files GitHub has not rendered yet comes from the GraphQL API.
+- **Panel:** click the title bar to collapse it into a pill (animated) and click the pill to open it again. Drag the title bar or pill to move it, and drag any edge or corner to resize it (double-click an edge or corner to reset). Collapsed state, position and size are shared by all GitHub tabs and PRs.
 - **Settings:** black or white theme, Chinese or English, and an optional GitHub token. Changes apply to open GitHub tabs right away.
 
 ## How relevance is computed

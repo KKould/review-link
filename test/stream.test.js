@@ -4,6 +4,7 @@ import test from "node:test";
 // Loads the real service worker with stubbed chrome.* and fetch, then talks to it
 // through a fake port exactly like the content script does.
 const listeners = {};
+let token = null;
 const session = new Map();
 globalThis.chrome = {
   runtime: {
@@ -13,7 +14,7 @@ globalThis.chrome = {
   },
   action: { onClicked: { addListener: () => {} } },
   storage: {
-    local: { get: async () => ({}) },
+    local: { get: async () => (token ? { githubToken: token } : {}) },
     session: {
       get: async (key) => (session.has(key) ? { [key]: session.get(key) } : {}),
       set: async (entries) => Object.entries(entries).forEach(([k, v]) => session.set(k, v)),
@@ -42,6 +43,10 @@ globalThis.fetch = async (url) => {
   }
   if (pathname.endsWith("/pulls/1/files")) {
     return json(FILES);
+  }
+  if (pathname === "/graphql") {
+    const nodes = FILES.map((file, index) => ({ path: file.filename, viewerViewedState: ["VIEWED", "UNVIEWED", "DISMISSED"][index % 3] }));
+    return json({ data: { repository: { pullRequest: { files: { pageInfo: { hasNextPage: false }, nodes } } } } });
   }
   if (pathname.endsWith("/commits")) {
     const path = searchParams.get("path");
@@ -113,6 +118,33 @@ test("streams start, then one message per file from the largest change, then don
   assert.equal(done.type, "done");
   assert.deepEqual(done.top, fileMessages.at(-1).top);
   assert.equal(done.top[0].login, "big");
+});
+
+test("with a token, start carries the reviewer's Viewed checkboxes; DISMISSED counts as not viewed", async () => {
+  failPath = null;
+  session.clear();
+  token = "test-token";
+  try {
+    const { messages, finished } = connect({ owner: "o", repo: "r", number: 1, force: true });
+    await finished;
+    assert.deepEqual(messages[0].viewed, {
+      "small.rs": true,
+      "big.rs": false,
+      "Cargo.lock": false,
+      "medium.rs": true,
+      "broken.rs": false,
+    });
+  } finally {
+    token = null;
+  }
+});
+
+test("without a token, no viewed request is made", async () => {
+  requests = [];
+  const { messages, finished } = connect({ owner: "o", repo: "r", number: 1, force: true });
+  await finished;
+  assert.deepEqual(messages[0].viewed, {});
+  assert.ok(!requests.includes("/graphql"));
 });
 
 test("a failure mid-way keeps earlier results and ends with an error", async () => {

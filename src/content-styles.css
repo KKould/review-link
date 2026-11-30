@@ -70,17 +70,79 @@
   user-select: none;
 }
 
-.review-link-pill {
+#review-link-panel.review-link-panel--resizing,
+#review-link-panel.review-link-panel--resizing * {
+  user-select: none;
+}
+
+#review-link-panel[data-resize-edges="n"] *,
+#review-link-panel[data-resize-edges="s"] * {
+  cursor: ns-resize;
+}
+
+#review-link-panel[data-resize-edges="e"] *,
+#review-link-panel[data-resize-edges="w"] * {
+  cursor: ew-resize;
+}
+
+#review-link-panel[data-resize-edges="ne"] *,
+#review-link-panel[data-resize-edges="sw"] * {
+  cursor: nesw-resize;
+}
+
+#review-link-panel[data-resize-edges="nw"] *,
+#review-link-panel[data-resize-edges="se"] * {
+  cursor: nwse-resize;
+}
+
+/* Collapsed: an inverted, high-contrast pill so it stands out on GitHub's page. */
+#review-link-panel .review-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: grab;
-  padding: 8px 14px;
-  border: 1px solid var(--rl-border);
+  padding: 7px 12px 7px 10px;
+  border: 1px solid var(--rl-text);
   border-radius: 999px;
-  background: var(--rl-panel-bg);
-  color: var(--rl-text);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+  background: var(--rl-text);
+  color: var(--rl-page-end, #0a0a0a);
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 0 0 3px color-mix(in srgb, var(--rl-text) 18%, transparent);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+#review-link-panel .review-link-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4), 0 0 0 4px color-mix(in srgb, var(--rl-text) 26%, transparent);
+}
+
+.review-link-pill__mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.review-link-pill--loading .review-link-pill__mark {
+  animation: review-link-pulse 1.2s ease-in-out infinite;
+}
+
+.review-link-pill__count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 400;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-link-pill__count--complete::before {
+  content: "✓ ";
 }
 
 .review-link-panel__header {
+  flex: 0 0 auto;
   cursor: grab;
   display: flex;
   justify-content: space-between;
@@ -90,9 +152,39 @@
 }
 
 .review-link-panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
   font-size: 18px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* A small "collapse" caret after the title: clicking the title bar collapses the panel. */
+.review-link-panel__chevron {
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 2px solid var(--rl-muted);
+  border-bottom: 2px solid var(--rl-muted);
+  transform: rotate(45deg);
+  transition: border-color 120ms ease;
+}
+
+.review-link-panel__header:hover .review-link-panel__chevron {
+  border-color: var(--rl-text);
+}
+
+/* Scrolls as a whole only when the panel is too small for the people list plus a few files;
+   otherwise the file list inside it does the scrolling. */
+.review-link-panel__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .review-link-panel__subtitle {
@@ -145,8 +237,14 @@
   margin-top: 8px;
 }
 
-.review-link-section:last-child {
+.review-link-section {
+  flex: 0 0 auto;
+}
+
+.review-link-section--files {
   flex: 1 1 auto;
+  /* Never shrink below the label plus the list's minimum (96px); the body scrolls instead. */
+  min-height: 124px;
 }
 
 .review-link-label {
@@ -155,9 +253,58 @@
   color: var(--rl-accent);
 }
 
+.review-link-label--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* GitHub-style "x / y viewed": short bar plus count. */
+.review-link-viewed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: var(--rl-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.review-link-viewed__bar {
+  width: 36px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rl-input-bg);
+  box-shadow: inset 0 0 0 1px var(--rl-soft-border);
+  overflow: hidden;
+}
+
+.review-link-viewed__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--rl-accent);
+  transition: width 200ms ease;
+}
+
+.review-link-viewed--complete {
+  color: var(--rl-text);
+}
+
+.review-link-viewed--complete .review-link-viewed__fill {
+  background: #2da44e;
+}
+
+.review-link-viewed--complete .review-link-viewed__text::before {
+  content: "✓ ";
+  color: #2da44e;
+}
+
 .review-link-person {
   display: grid;
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
   grid-template-rows: auto 4px;
   column-gap: 8px;
   row-gap: 4px;
@@ -196,7 +343,7 @@
 }
 
 .review-link-bar {
-  grid-column: 2 / 4;
+  grid-column: 2 / 5;
   height: 4px;
   border-radius: 999px;
   background: var(--rl-input-bg);
@@ -212,7 +359,8 @@
 
 .review-link-anchors {
   position: relative;
-  min-height: 60px;
+  flex: 1 1 auto;
+  min-height: 96px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -222,14 +370,64 @@
 .review-link-anchor-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   min-height: 28px;
-  padding: 4px 8px;
+  padding: 0 4px;
+  box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
+}
+
+#review-link-panel .review-link-anchor-item__jump {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 4px;
+  border: 0;
+  background: transparent;
   text-align: left;
+}
+
+/* Mirrors GitHub's per-file "Viewed" checkbox. */
+#review-link-panel .review-link-check {
+  flex: 0 0 auto;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--rl-bubble-border);
+  border-radius: 4px;
+  background: transparent;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+#review-link-panel .review-link-check:hover {
+  border-color: var(--rl-text);
+}
+
+#review-link-panel .review-link-check--on {
+  border-color: #2da44e;
+  background: #2da44e;
+}
+
+.review-link-check--on::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border-right: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(45deg);
+}
+
+.review-link-anchor-item--viewed .review-link-anchor-item__path {
+  opacity: 0.55;
 }
 
 .review-link-anchor-item:hover {
@@ -247,6 +445,72 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.review-link-anchor-item__dir {
+  color: var(--rl-muted);
+}
+
+.review-link-anchor-item__name {
+  color: var(--rl-text);
+}
+
+.review-link-anchor-item--active .review-link-anchor-item__name {
+  font-weight: 700;
+}
+
+/* Resize handles: thin hit zones on every edge and corner, straddling the border.
+   Only the bottom-right corner draws a visible grip. */
+.review-link-resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.review-link-resize--n,
+.review-link-resize--s {
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.review-link-resize--e,
+.review-link-resize--w {
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.review-link-resize--n { top: -4px; }
+.review-link-resize--s { bottom: -4px; }
+.review-link-resize--e { right: -4px; }
+.review-link-resize--w { left: -4px; }
+
+.review-link-resize--ne,
+.review-link-resize--nw,
+.review-link-resize--se,
+.review-link-resize--sw {
+  width: 16px;
+  height: 16px;
+}
+
+.review-link-resize--ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.review-link-resize--sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.review-link-resize--nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.review-link-resize--se {
+  right: -2px;
+  bottom: -2px;
+  cursor: nwse-resize;
+  opacity: 0.55;
+  background:
+    linear-gradient(135deg, transparent 52%, var(--rl-muted) 52%, var(--rl-muted) 58%, transparent 58%),
+    linear-gradient(135deg, transparent 72%, var(--rl-muted) 72%, var(--rl-muted) 78%, transparent 78%);
+}
+
+.review-link-resize--se:hover {
+  opacity: 1;
 }
 
 .review-link-anchor-item__meta {
@@ -268,9 +532,6 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rl-panel-bg) 30%, transparent);
 }
 
-.review-link-anchor-item--active .review-link-dot {
-  background: var(--rl-accent);
-}
 
 .review-link-badge {
   display: inline-flex;
@@ -340,8 +601,14 @@
     animation: none;
   }
 
-  .review-link-progress__fill {
+  .review-link-progress__fill,
+  .review-link-viewed__fill,
+  #review-link-panel .review-link-pill {
     transition: none;
+  }
+
+  .review-link-pill--loading .review-link-pill__mark {
+    animation: none;
   }
 }
 

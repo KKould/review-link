@@ -55,8 +55,13 @@
   const MESSAGES = {
     zh: {
       refresh: "刷新",
-      dragHint: "拖动可移动面板，双击标题栏恢复默认位置",
-      collapse: "收起",
+      dragHint: "单击标题栏收起，拖动可移动面板",
+      expandHint: "单击展开 Review Link，拖动可移动",
+      resizeHint: "拖动调整面板大小，双击恢复默认大小和位置",
+      viewedCount: "已看 {done}/{total}",
+      personViewed: "@{login} 相关文件已看 {done}/{total}",
+      markViewed: "标记为已看（同步 GitHub 的 Viewed）",
+      unmarkViewed: "取消已看（同步 GitHub 的 Viewed）",
       settings: "设置",
       loading: "正在分析修改历史…",
       loadingProgress: "正在分析 {done}/{total} 个文件…",
@@ -104,8 +109,13 @@
 
     en: {
       refresh: "Refresh",
-      dragHint: "Drag to move the panel. Double-click the title bar to reset it.",
-      collapse: "Hide",
+      dragHint: "Click the title bar to collapse. Drag to move the panel.",
+      expandHint: "Click to open Review Link. Drag to move it.",
+      resizeHint: "Drag to resize. Double-click to restore the default size and position.",
+      viewedCount: "{done}/{total} viewed",
+      personViewed: "@{login}: {done} of {total} related files viewed",
+      markViewed: "Mark as viewed (syncs GitHub's Viewed checkbox)",
+      unmarkViewed: "Mark as not viewed (syncs GitHub's Viewed checkbox)",
       settings: "Settings",
       loading: "Analyzing change history…",
       loadingProgress: "Analyzing {done} of {total} files…",

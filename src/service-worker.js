@@ -9,7 +9,8 @@ const memoryCache = new Map();
 
 // Streaming analysis over a port, so the page can show each file as soon as it is done:
 //   -> { owner, repo, number, force }
-//   <- { type: "start", author, files }            every file; analyzable ones are "pending"
+//   <- { type: "start", author, files, viewed }    every file; analyzable ones are "pending";
+//                                                  viewed = { path: bool } when a token allows it
 //   <- { type: "file", file, top, done, total }    one per analyzed file, largest change first
 //   <- { type: "done", top } | { type: "error", error }
 // Closing the port (navigation, refresh) stops the remaining requests.
@@ -40,14 +41,18 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 async function streamPullRequest({ owner, repo, number, force = false }, emit, isClosed) {
   const key = `${owner}/${repo}#${number}`;
-  const [pr, files] = await Promise.all([github(`/repos/${owner}/${repo}/pulls/${number}`), listFiles(owner, repo, number)]);
+  const [pr, files, viewed] = await Promise.all([
+    github(`/repos/${owner}/${repo}/pulls/${number}`),
+    listFiles(owner, repo, number),
+    viewedStates(owner, repo, number),
+  ]);
   const cacheKey = `${key}@${pr.base.sha}..${pr.head.sha}`;
   if (force) {
     memoryCache.delete(cacheKey);
   }
   const cached = memoryCache.get(cacheKey);
   if (cached) {
-    emit({ type: "start", author: cached.author, files: cached.files });
+    emit({ type: "start", author: cached.author, files: cached.files, viewed });
     emit({ type: "done", top: cached.top });
     return;
   }
@@ -62,7 +67,7 @@ async function streamPullRequest({ owner, repo, number, force = false }, emit, i
     shares: [],
     status: isIgnoredPath(file.filename) ? "ignored" : analyzed.has(file.filename) ? "pending" : "skipped",
   }));
-  emit({ type: "start", author, files: results });
+  emit({ type: "start", author, files: results, viewed });
 
   const order = results
     .map((file, index) => index)
@@ -97,6 +102,48 @@ async function listFiles(owner, repo, number) {
     }
   }
   return files;
+}
+
+// The signed-in reviewer's "Viewed" checkboxes, keyed by path. Only GraphQL exposes them, and
+// GraphQL needs a token. Best effort: any failure returns {} and the page reads the checkboxes
+// it has rendered instead. DISMISSED (viewed, then changed again) shows unchecked on GitHub.
+async function viewedStates(owner, repo, number) {
+  const { githubToken } = await chrome.storage.local.get("githubToken");
+  if (!githubToken) {
+    return {};
+  }
+  const query = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $number) {
+        files(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { path viewerViewedState } }
+      }
+    }
+  }`;
+  const viewed = {};
+  try {
+    let after = null;
+    for (let page = 0; page < 30; page += 1) {
+      const response = await fetch(`${API}/graphql`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${githubToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables: { owner, repo, number, after } }),
+      });
+      const files = response.ok ? (await response.json())?.data?.repository?.pullRequest?.files : null;
+      if (!files) {
+        break;
+      }
+      for (const node of files.nodes || []) {
+        viewed[node.path] = node.viewerViewedState === "VIEWED";
+      }
+      if (!files.pageInfo?.hasNextPage) {
+        break;
+      }
+      after = files.pageInfo.endCursor;
+    }
+  } catch {
+    // Viewed state is optional; analysis goes on without it.
+  }
+  return viewed;
 }
 
 async function history(owner, repo, sha, path) {
