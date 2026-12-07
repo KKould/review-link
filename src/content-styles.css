@@ -680,3 +680,33 @@
     width: auto;
   }
 }
+
+/* Top 5 row: the focus button plus a "Request" button on its right. */
+.review-link-person-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-link-person-row .review-link-person {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#review-link-panel .review-link-request {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+#review-link-panel .review-link-request:disabled {
+  cursor: default;
+  color: var(--rl-muted);
+  background: transparent;
+}
+
+.review-link-request--done::before {
+  content: "✓ ";
+  color: #2da44e;
+}

@@ -39,7 +39,8 @@ test("Chinese and English cover every message used by the extension", () => {
   for (const key of used) {
     assert.notEqual(zh(key), key, `zh missing ${key}`);
     assert.notEqual(en(key), key, `en missing ${key}`);
-    if (key !== "tokenLabel") {
+    // Kept in English on purpose: the button uses GitHub's own "Request" wording in both languages.
+    if (!["tokenLabel", "request", "requested"].includes(key)) {
       assert.notEqual(zh(key), en(key), `zh not translated: ${key}`);
     }
   }

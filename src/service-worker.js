@@ -9,8 +9,10 @@ const memoryCache = new Map();
 
 // Streaming analysis over a port, so the page can show each file as soon as it is done:
 //   -> { owner, repo, number, force }
-//   <- { type: "start", author, files, viewed }    every file; analyzable ones are "pending";
-//                                                  viewed = { path: bool } when a token allows it
+//   <- { type: "start", author, files, viewed, requested }
+//                                                  every file; analyzable ones are "pending";
+//                                                  viewed = { path: bool } when a token allows it;
+//                                                  requested = logins with a pending review request
 //   <- { type: "file", file, top, done, total }    one per analyzed file, largest change first
 //   <- { type: "done", top } | { type: "error", error }
 // Closing the port (navigation, refresh) stops the remaining requests.
@@ -30,9 +32,18 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-chrome.runtime.onMessage.addListener((message) => {
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "review-link:open-options") {
     chrome.runtime.openOptionsPage();
+  }
+  // -> { owner, repo, number, login }
+  // <- { ok: true, requested: [login] } | { ok: false, error }
+  if (message?.type === "review-link:request-review") {
+    requestReview(message).then(
+      (requested) => sendResponse({ ok: true, requested }),
+      (error) => sendResponse({ ok: false, error: toWireError(error) })
+    );
+    return true;
   }
   return false;
 });
@@ -50,9 +61,10 @@ async function streamPullRequest({ owner, repo, number, force = false }, emit, i
   if (force) {
     memoryCache.delete(cacheKey);
   }
+  const requested = requestedLogins(pr);
   const cached = memoryCache.get(cacheKey);
   if (cached) {
-    emit({ type: "start", author: cached.author, files: cached.files, viewed });
+    emit({ type: "start", author: cached.author, files: cached.files, viewed, requested });
     emit({ type: "done", top: cached.top });
     return;
   }
@@ -67,7 +79,7 @@ async function streamPullRequest({ owner, repo, number, force = false }, emit, i
     shares: [],
     status: isIgnoredPath(file.filename) ? "ignored" : analyzed.has(file.filename) ? "pending" : "skipped",
   }));
-  emit({ type: "start", author, files: results, viewed });
+  emit({ type: "start", author, files: results, viewed, requested });
 
   const order = results
     .map((file, index) => index)
@@ -90,6 +102,36 @@ async function streamPullRequest({ owner, repo, number, force = false }, emit, i
   const data = { author, baseSha: pr.base.sha, top: prShares(results), files: results };
   memoryCache.set(cacheKey, data);
   emit({ type: "done", top: data.top });
+}
+
+function requestedLogins(pr) {
+  return (pr.requested_reviewers || []).map((user) => user.login).filter(Boolean);
+}
+
+// Asks GitHub to request a review from `login`. Writing needs a token with
+// Pull requests read and write access; without one the request cannot be made at all.
+async function requestReview({ owner, repo, number, login }) {
+  const { githubToken } = await chrome.storage.local.get("githubToken");
+  if (!githubToken) {
+    throw new ReviewLinkError("error.requestNeedsAuth");
+  }
+  try {
+    const pr = await github(`/repos/${owner}/${repo}/pulls/${number}/requested_reviewers`, {
+      method: "POST",
+      body: { reviewers: [login] },
+    });
+    return requestedLogins(pr);
+  } catch (error) {
+    // A read-only token gets 403 (or 404 on private repositories) here.
+    if (error.code === "error.forbiddenToken" || error.code === "error.notFoundToken") {
+      throw new ReviewLinkError("error.requestForbidden", { detail: error.params.detail || "" });
+    }
+    // 422: GitHub refused this reviewer, e.g. not a collaborator on the repository.
+    if (error.code === "error.http" && error.params.status === 422) {
+      throw new ReviewLinkError("error.requestRejected", { login, detail: error.params.detail });
+    }
+    throw error;
+  }
 }
 
 async function listFiles(owner, repo, number) {
@@ -163,18 +205,28 @@ async function history(owner, repo, sha, path) {
   return slim;
 }
 
-async function github(path) {
+async function github(path, { method = "GET", body } = {}) {
   const { githubToken } = await chrome.storage.local.get("githubToken");
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (githubToken) {
     headers.Authorization = `Bearer ${githubToken}`;
   }
-  const response = await fetch(`${API}${path}`, { headers });
+  const init = { method, headers };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(`${API}${path}`, init);
   if (response.ok) {
     return response.json();
   }
-  const body = await response.text().catch(() => "");
-  const { code, params } = describeFailure({ status: response.status, headers: response.headers, body, hasToken: Boolean(githubToken) });
+  const text = await response.text().catch(() => "");
+  const { code, params } = describeFailure({
+    status: response.status,
+    headers: response.headers,
+    body: text,
+    hasToken: Boolean(githubToken),
+  });
   throw new ReviewLinkError(code, params);
 }
 

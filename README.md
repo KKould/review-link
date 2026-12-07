@@ -2,7 +2,7 @@
 
 A Chrome extension for GitHub pull request reviews. Its layout and file anchors follow the WebEcho extension.
 
-- **Top 5 by change relevance:** a floating panel on each PR lists the 5 people most related to the change. Click a person to highlight their files, dim the rest, and jump to the first one.
+- **Top 5 by change relevance:** a floating panel on each PR lists the 5 people most related to the change. Click a person to highlight their files, dim the rest, and jump to the first one. The "Request" button next to each person asks GitHub for their review on this PR; people who already have a pending request show "Requested".
 - **Per-file relevance:** each file header in "Files changed" shows the top 3 people for that file, plus the share left to everyone else.
 - **File anchors:** the panel lists every file, with the shortest path suffix that tells same-named files apart. Click one to jump to it; it lands just below GitHub's sticky bars, and the item for the file you are reading stays highlighted as you scroll.
 - **Viewed sync:** each file in the panel has a checkbox tied to GitHub's "Viewed" checkbox, in both directions. The file list and each Top 5 person show GitHub-style "x/y viewed" progress, so you can see whether you have gone through everyone's files. With a token, the state of files GitHub has not rendered yet comes from the GraphQL API.
@@ -23,7 +23,7 @@ The numbers come from history, so they show who knows the code. They do not say 
 2. Click "Load unpacked" and pick this directory.
 3. Open any GitHub pull request.
 
-Without a token the GitHub API allows about 60 requests per hour, and private repositories do not work. One PR costs about 2 requests plus 1 per file. Add a fine-grained token with read-only Contents and Pull requests access in the extension's settings.
+Without a token the GitHub API allows about 60 requests per hour, and private repositories do not work. One PR costs about 2 requests plus 1 per file. Add a fine-grained token with read-only Contents and Pull requests access in the extension's settings. The "Request" button writes to the PR, so it needs a token with Pull requests read and write access.
 
 ## Test
 

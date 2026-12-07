@@ -19,6 +19,9 @@
     hashes: new Map(),
     labels: new Map(), // path -> { dir, name }, shortest suffix that is unique in this PR
     viewed: new Map(), // path -> GitHub "Viewed" checkbox state, last seen in the page
+    requested: new Set(), // logins with a pending review request on this PR
+    requesting: new Set(), // logins whose review request is in flight
+    requestError: null, // last failed review request, shown above the Top 5
     activePath: null,
     jumpToken: 0,
     jumpPath: null,
@@ -99,7 +102,9 @@
     }
     const key = `${pr.owner}/${pr.repo}#${pr.number}`;
     if (key !== state.prKey) {
-      Object.assign(state, { prKey: key, data: null, error: null, focus: null, activePath: null, jumpPath: null });
+      Object.assign(state, { prKey: key, data: null, error: null, focus: null, activePath: null, jumpPath: null, requestError: null });
+      state.requested = new Set();
+      state.requesting = new Set();
       state.hashes.clear();
       state.labels.clear();
       state.viewed.clear();
@@ -156,6 +161,7 @@
         state.labels = uniqueLabels(message.files.map((file) => file.path));
         // API state first; refreshViewed() below overwrites it with the checkboxes the page shows.
         state.viewed = new Map(Object.entries(message.viewed || {}));
+        state.requested = new Set(message.requested || []);
         await Promise.all(message.files.map(async (file) => state.hashes.set(file.path, await diffId(file.path))));
         const total = message.files.filter((file) => file.status === "pending").length;
         state.progress = { done: 0, total };
@@ -302,6 +308,9 @@
 
     if (state.error) {
       body.append(el("div", { className: "review-link-error", textContent: errorText(state.error) }));
+    }
+    if (state.requestError) {
+      body.append(el("div", { className: "review-link-error", textContent: errorText(state.requestError) }));
     }
     if (state.data) {
       body.append(renderTop(), renderFileAnchors());
@@ -581,9 +590,56 @@
           el("span", { className: "review-link-bar__fill", style: `width:${(person.share * 100).toFixed(1)}%` }),
         ])
       );
-      section.append(row);
+      section.append(el("div", { className: "review-link-person-row" }, [row, renderRequestButton(person.login)]));
     }
     return section;
+  }
+
+  // "Request" asks GitHub for a review from this person; once requested it stays disabled.
+  function renderRequestButton(login) {
+    const requested = state.requested.has(login);
+    const busy = state.requesting.has(login);
+    const node = button(
+      `review-link-button review-link-request${requested ? " review-link-request--done" : ""}`,
+      busy ? "…" : requested ? t("requested") : t("request"),
+      () => requestReview(login)
+    );
+    node.disabled = requested || busy;
+    node.title = requested ? t("requestedHint", { login }) : t("requestHint", { login });
+    return node;
+  }
+
+  async function requestReview(login) {
+    const pr = state.pr;
+    const key = state.prKey;
+    if (!pr || state.requested.has(login) || state.requesting.has(login)) {
+      return;
+    }
+    state.requesting.add(login);
+    state.requestError = null;
+    render();
+    let response;
+    try {
+      response = await chrome.runtime.sendMessage({
+        type: "review-link:request-review",
+        owner: pr.owner,
+        repo: pr.repo,
+        number: pr.number,
+        login,
+      });
+    } catch {
+      response = { ok: false, error: { code: "error.disconnected", params: {} } };
+    }
+    if (key !== state.prKey) {
+      return;
+    }
+    state.requesting.delete(login);
+    if (response?.ok) {
+      state.requested = new Set([...response.requested, login]);
+    } else {
+      state.requestError = response?.error || { code: "error.unknown", params: { message: "no response" } };
+    }
+    render();
   }
 
   // Files that count as this person's: they lead the file or hold at least 20% of its history.

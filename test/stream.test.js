@@ -9,7 +9,7 @@ const session = new Map();
 globalThis.chrome = {
   runtime: {
     onConnect: { addListener: (fn) => (listeners.connect = fn) },
-    onMessage: { addListener: () => {} },
+    onMessage: { addListener: (fn) => (listeners.message = fn) },
     openOptionsPage: () => {},
   },
   action: { onClicked: { addListener: () => {} } },
@@ -32,14 +32,25 @@ const FILES = [
 let requests = [];
 let failPath = null;
 let delay = 0;
-globalThis.fetch = async (url) => {
+let reviewRequest = null; // { status, body } the stub answers POST requested_reviewers with
+let posts = [];
+globalThis.fetch = async (url, init = {}) => {
   const { pathname, searchParams } = new URL(url);
   requests.push(pathname + (searchParams.get("path") ? `?path=${searchParams.get("path")}` : ""));
   await new Promise((resolve) => setTimeout(resolve, delay));
   const json = (body, status = 200, headers = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  if (pathname.endsWith("/pulls/1/requested_reviewers") && init.method === "POST") {
+    posts.push({ pathname, headers: init.headers, body: JSON.parse(init.body) });
+    return json(reviewRequest.body, reviewRequest.status);
+  }
   if (pathname.endsWith("/pulls/1")) {
-    return json({ base: { sha: "base" }, head: { sha: `head-${Math.random()}` }, user: { login: "author" } });
+    return json({
+      base: { sha: "base" },
+      head: { sha: `head-${Math.random()}` },
+      user: { login: "author" },
+      requested_reviewers: [{ login: "alice" }],
+    });
   }
   if (pathname.endsWith("/pulls/1/files")) {
     return json(FILES);
@@ -92,6 +103,7 @@ test("streams start, then one message per file from the largest change, then don
 
   assert.equal(messages[0].type, "start");
   assert.equal(messages[0].author, "author");
+  assert.deepEqual(messages[0].requested, ["alice"]);
   assert.deepEqual(
     messages[0].files.map((f) => [f.path, f.status]),
     [
@@ -176,4 +188,56 @@ test("closing the port stops starting new requests", async () => {
   assert.ok(historyRequests <= 8, `expected requests to stop after closing, got ${historyRequests}`);
   assert.ok(!messages.some((m) => m.type === "done"));
   delay = 0;
+});
+
+function requestReview(login) {
+  return new Promise((resolve) => {
+    const keepOpen = listeners.message({ type: "review-link:request-review", owner: "o", repo: "r", number: 1, login }, {}, resolve);
+    assert.equal(keepOpen, true, "the listener must keep the channel open for the async reply");
+  });
+}
+
+test("request review posts the login and returns GitHub's pending reviewers", async () => {
+  token = "test-token";
+  posts = [];
+  reviewRequest = { status: 201, body: { requested_reviewers: [{ login: "alice" }, { login: "bob" }] } };
+  try {
+    const response = await requestReview("bob");
+    assert.deepEqual(response, { ok: true, requested: ["alice", "bob"] });
+    assert.equal(posts.length, 1);
+    assert.deepEqual(posts[0].body, { reviewers: ["bob"] });
+    assert.equal(posts[0].headers.Authorization, "Bearer test-token");
+    assert.equal(posts[0].headers["Content-Type"], "application/json");
+  } finally {
+    token = null;
+  }
+});
+
+test("request review without a token fails before calling GitHub", async () => {
+  posts = [];
+  const response = await requestReview("bob");
+  assert.equal(response.ok, false);
+  assert.equal(response.error.code, "error.requestNeedsAuth");
+  assert.equal(posts.length, 0);
+});
+
+test("request review explains a read-only token and a rejected reviewer", async () => {
+  token = "test-token";
+  try {
+    reviewRequest = { status: 403, body: { message: "Resource not accessible by personal access token" } };
+    const forbidden = await requestReview("bob");
+    assert.deepEqual(forbidden.error, {
+      code: "error.requestForbidden",
+      params: { detail: "Resource not accessible by personal access token" },
+    });
+
+    reviewRequest = { status: 422, body: { message: "Reviews may only be requested from collaborators." } };
+    const rejected = await requestReview("bob");
+    assert.deepEqual(rejected.error, {
+      code: "error.requestRejected",
+      params: { login: "bob", detail: "Reviews may only be requested from collaborators." },
+    });
+  } finally {
+    token = null;
+  }
 });
