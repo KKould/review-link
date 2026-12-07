@@ -34,8 +34,10 @@ let failPath = null;
 let delay = 0;
 let reviewRequest = null; // { status, body } the stub answers POST requested_reviewers with
 let posts = [];
+let cacheModes = {};
 globalThis.fetch = async (url, init = {}) => {
   const { pathname, searchParams } = new URL(url);
+  cacheModes[pathname] = init.cache;
   requests.push(pathname + (searchParams.get("path") ? `?path=${searchParams.get("path")}` : ""));
   await new Promise((resolve) => setTimeout(resolve, delay));
   const json = (body, status = 200, headers = {}) =>
@@ -104,6 +106,9 @@ test("streams start, then one message per file from the largest change, then don
   assert.equal(messages[0].type, "start");
   assert.equal(messages[0].author, "author");
   assert.deepEqual(messages[0].requested, ["alice"]);
+  // The PR and its files skip the HTTP cache so a review request made a moment ago shows up.
+  assert.equal(cacheModes["/repos/o/r/pulls/1"], "no-cache");
+  assert.equal(cacheModes["/repos/o/r/pulls/1/files"], "no-cache");
   assert.deepEqual(
     messages[0].files.map((f) => [f.path, f.status]),
     [

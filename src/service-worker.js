@@ -53,7 +53,8 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 async function streamPullRequest({ owner, repo, number, force = false }, emit, isClosed) {
   const key = `${owner}/${repo}#${number}`;
   const [pr, files, viewed] = await Promise.all([
-    github(`/repos/${owner}/${repo}/pulls/${number}`),
+    // fresh: GitHub sends max-age=60, so a cached copy can miss a review request made a moment ago.
+    github(`/repos/${owner}/${repo}/pulls/${number}`, { fresh: true }),
     listFiles(owner, repo, number),
     viewedStates(owner, repo, number),
   ]);
@@ -137,7 +138,7 @@ async function requestReview({ owner, repo, number, login }) {
 async function listFiles(owner, repo, number) {
   const files = [];
   for (let page = 1; page <= 30; page += 1) {
-    const batch = await github(`/repos/${owner}/${repo}/pulls/${number}/files?per_page=100&page=${page}`);
+    const batch = await github(`/repos/${owner}/${repo}/pulls/${number}/files?per_page=100&page=${page}`, { fresh: true });
     files.push(...batch);
     if (batch.length < 100) {
       break;
@@ -205,13 +206,18 @@ async function history(owner, repo, sha, path) {
   return slim;
 }
 
-async function github(path, { method = "GET", body } = {}) {
+// fresh: revalidate with GitHub instead of using the browser's HTTP cache. An unchanged
+// resource comes back as a cheap 304.
+async function github(path, { method = "GET", body, fresh = false } = {}) {
   const { githubToken } = await chrome.storage.local.get("githubToken");
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (githubToken) {
     headers.Authorization = `Bearer ${githubToken}`;
   }
   const init = { method, headers };
+  if (fresh) {
+    init.cache = "no-cache";
+  }
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
